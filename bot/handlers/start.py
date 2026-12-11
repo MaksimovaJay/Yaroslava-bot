@@ -60,14 +60,12 @@ async def cmd_start(message: Message, bot: Bot, config: Config, command: Command
         )
         return
 
-    sub = await queries.get_active_subscription(config.db_path, user.id)
-    if sub:
-        expires = datetime.fromisoformat(sub["expires_at"]).strftime("%d.%m.%Y")
+    from handlers.payment import renewal_offer
+    renewal = await renewal_offer(config, user.id)
+    if renewal:
+        text, markup = renewal
         await message.answer(
-            f"👋 Привет, {user.first_name}!\n\n"
-            f"Ваша подписка активна до {expires}.\n"
-            f"Продлить заранее: /pay\n"
-            f"Вопросы и помощь: /help"
+            f"👋 Привет, {user.first_name}!\n\n{text}", reply_markup=markup
         )
     else:
         await message.answer(

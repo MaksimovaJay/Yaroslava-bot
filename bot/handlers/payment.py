@@ -24,20 +24,35 @@ async def cmd_pay(message: Message, config: Config) -> None:
     if await queries.is_user_banned(config.db_path, user.id):
         await message.answer("❌ Оплата недоступна.")
         return
-    sub = await queries.get_active_subscription(config.db_path, user.id)
-    offer = await offer_text(config, user.id)
+    renewal = await renewal_offer(config, user.id)
+    if renewal:
+        text, markup = renewal
+        await message.answer(text, reply_markup=markup)
+        return
+    await message.answer(
+        await offer_text(config, user.id),
+        reply_markup=payment_keyboard(config, config.channel_id),
+    )
+
+
+async def renewal_offer(config: Config, user_id: int):
+    """For anyone with a current subscription (incl. grace days): the period
+    choice up front, so 3/6/12 months can't be missed. None for newcomers."""
+    if not await can_buy_long_plan(config, user_id):
+        return None
+    sub = await queries.get_active_subscription(config.db_path, user_id)
     if sub:
         expires = datetime.fromisoformat(sub["expires_at"]).strftime("%d.%m.%Y")
-        text = (
-            f"Ваша подписка активна до {expires}.\n"
-            f"Новый срок добавится к текущему.\n\n{offer}"
-        )
+        status = f"Ваша подписка активна до {expires}."
     else:
-        text = offer
-    await message.answer(
-        text,
-        reply_markup=payment_keyboard(config, config.channel_id, long_plans=bool(sub)),
+        status = "Срок подписки закончился, но доступ ещё сохраняется несколько дней."
+    text = (
+        f"{status}\n\n"
+        f"Продлить можно на 1, 3, 6 или 12 месяцев — {rub(config.RENEWAL_PRICE)} за месяц. "
+        f"Новый срок добавится к текущему.\n"
+        f"Выберите срок:"
     )
+    return text, periods_keyboard(config)
 
 
 LONG_PLANS_ONLY_RENEWAL = (

@@ -69,13 +69,13 @@ def test_long_plan_keyboard_has_no_getcourse(config):
     assert "manual:getcourse" not in cbs
 
 
-async def test_pay_offers_long_plans_to_subscriber_only(config):
+async def test_pay_offers_long_plans_to_subscriber_only(config):  # newcomer: no periods
     msg = MagicMock(from_user=MagicMock(id=USER, username="u", first_name="U"), answer=AsyncMock())
     await cmd_pay(msg, config)
     assert "periods" not in _callbacks(msg.answer.call_args.kwargs["reply_markup"])
     await _subscriber(config)
     await cmd_pay(msg, config)
-    assert "periods" in _callbacks(msg.answer.call_args.kwargs["reply_markup"])
+    assert "period:3" in _callbacks(msg.answer.call_args.kwargs["reply_markup"])
 
 
 async def test_newcomer_cannot_open_long_plans(config):
@@ -193,3 +193,28 @@ async def test_migration_keeps_old_rows_monthly(config):
     await init_db(config.db_path)  # running the migration twice is harmless
     sub = await queries.get_active_subscription(config.db_path, USER)
     assert sub["id"] == sub_id and sub["months"] == 1
+
+
+async def test_start_shows_periods_to_subscriber(config):
+    from handlers.start import cmd_start
+    await _subscriber(config)
+    msg = MagicMock(from_user=MagicMock(id=USER, username="u", first_name="U"), answer=AsyncMock())
+    await cmd_start(msg, AsyncMock(), config, MagicMock(args=None))
+    cbs = _callbacks(msg.answer.call_args.kwargs["reply_markup"])
+    assert {"period:1", "period:3", "period:6", "period:12", "support"} <= set(cbs)
+
+
+async def test_pay_shows_periods_to_subscriber(config):
+    await _subscriber(config)
+    msg = MagicMock(from_user=MagicMock(id=USER, username="u", first_name="U"), answer=AsyncMock())
+    await cmd_pay(msg, config)
+    assert {"period:3", "period:6", "period:12"} <= set(_callbacks(msg.answer.call_args.kwargs["reply_markup"]))
+
+
+async def test_grace_subscriber_sees_periods(config):
+    sub_id = await _subscriber(config, days=-1)
+    await queries.start_grace_period(config.db_path, sub_id, datetime.utcnow() + timedelta(days=2))
+    msg = MagicMock(from_user=MagicMock(id=USER, username="u", first_name="U"), answer=AsyncMock())
+    await cmd_pay(msg, config)
+    assert "period:12" in _callbacks(msg.answer.call_args.kwargs["reply_markup"])
+    assert "500 ₽" in msg.answer.call_args.args[0]

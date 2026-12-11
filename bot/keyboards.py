@@ -44,6 +44,7 @@ def periods_keyboard(config: Config) -> InlineKeyboardMarkup:
             text=f"{months_label(months)} — {rub(plan_price(config, months))}",
             callback_data=f"period:{months}",
         )
+    builder.button(text="🆘 Связаться с поддержкой", callback_data="support")
     builder.adjust(1)
     return builder.as_markup()
 
