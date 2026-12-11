@@ -8,18 +8,21 @@ from database import queries
 
 async def create_subscription(
     db_path: str, user_id: int, plan: str, config: Config,
-    days: Optional[int] = None,
+    days: Optional[int] = None, months: int = 1,
 ) -> dict:
     if days is None:
-        days = config.PLAN_1M_DAYS if plan == "1m" else config.PLAN_2M_DAYS
+        if plan == "1m":
+            days = config.PLAN_DAYS.get(months, config.PLAN_1M_DAYS * months)
+        else:
+            days = config.PLAN_2M_DAYS
     # Paying early must not burn the days left on the current subscription
     base = datetime.utcnow()
     current = await queries.get_active_subscription(db_path, user_id)
     if current:
         base = max(base, datetime.fromisoformat(current["expires_at"]))
     expires_at = base + timedelta(days=days)
-    sub_id = await queries.create_subscription(db_path, user_id, plan, expires_at)
-    return {"id": sub_id, "expires_at": expires_at, "plan": plan}
+    sub_id = await queries.create_subscription(db_path, user_id, plan, expires_at, months)
+    return {"id": sub_id, "expires_at": expires_at, "plan": plan, "months": months}
 
 
 async def renew_subscription(

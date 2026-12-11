@@ -13,8 +13,14 @@ class YooKassaPaymentProvider(PaymentProvider):
         self.secret_key = secret_key
         self._base_url = "https://api.yookassa.ru/v3"
 
-    async def create_payment(self, user_id: int, amount: int, plan: str) -> PaymentResult:
-        description = "Подписка на 1 месяц" if plan == "1m" else "Подписка на 2 месяца"
+    async def create_payment(
+        self, user_id: int, amount: int, plan: str, months: int = 1
+    ) -> PaymentResult:
+        from services.pricing import months_label
+        if plan == "1m":
+            description = f"Подписка на {months_label(months)}"
+        else:
+            description = "Подписка на 2 месяца"
         payload = {
             "amount": {"value": f"{amount}.00", "currency": "RUB"},
             "confirmation": {
@@ -23,7 +29,7 @@ class YooKassaPaymentProvider(PaymentProvider):
             },
             "capture": True,
             "description": description,
-            "metadata": {"user_id": str(user_id), "plan": plan},
+            "metadata": {"user_id": str(user_id), "plan": plan, "months": str(months)},
             # Needed for auto-renewal: without it charge_saved is rejected
             "save_payment_method": True,
         }

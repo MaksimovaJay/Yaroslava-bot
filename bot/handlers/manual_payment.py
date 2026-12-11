@@ -10,7 +10,7 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 from config import Config
 from database import queries
 from keyboards import support_keyboard
-from services.pricing import price_for, rub
+from services.pricing import can_buy_long_plan, months_label, plan_price, price_for, rub
 from services.subscription import create_subscription
 
 router = Router()
@@ -32,17 +32,34 @@ def _getcourse_link(config: Config, amount: int) -> str:
 
 @router.callback_query(F.data.startswith("manual:"))
 async def choose_manual_method(callback: CallbackQuery, config: Config) -> None:
-    method = callback.data.split(":")[1]
+    parts = callback.data.split(":")
+    method = parts[1]
+    months = int(parts[2]) if len(parts) > 2 else 1
     user = callback.from_user
     await callback.answer()
     await queries.upsert_user(config.db_path, user.id, user.username, user.first_name)
     if await queries.is_user_banned(config.db_path, user.id):
         await callback.message.edit_text("❌ Оплата недоступна.")
         return
-    amount = await price_for(config.db_path, user.id, config)
+    if months > 1:
+        # Long plans: renewals only, and GetCourse has no product for them yet
+        if (
+            months not in config.LONG_PLANS
+            or method != "mbank"
+            or not await can_buy_long_plan(config, user.id)
+        ):
+            await callback.message.edit_text(
+                "Этот способ оплаты сейчас недоступен. Выберите другой: /pay"
+            )
+            return
+        amount = plan_price(config, months)
+    else:
+        amount = await price_for(config.db_path, user.id, config)
+    period = f"Срок: {months_label(months)}\n" if months > 1 else ""
     if method == "mbank" and config.mbank_card:
         details = (
             f"🌍 Оплата на карту МБанк (Кыргызстан)\n\n"
+            f"{period}"
             f"Сумма: {rub(amount)} (можно перевести эквивалент в вашей валюте)\n"
             f"Карта Visa: {config.mbank_card}\n"
             f"Получатель: {config.mbank_recipient}"
@@ -58,7 +75,7 @@ async def choose_manual_method(callback: CallbackQuery, config: Config) -> None:
             "Этот способ оплаты сейчас недоступен. Выберите другой: /pay"
         )
         return
-    await queries.create_manual_payment(config.db_path, user.id, method, amount)
+    await queries.create_manual_payment(config.db_path, user.id, method, amount, months)
     await callback.message.edit_text(
         f"{details}\n\n"
         f"После оплаты пришлите сюда скриншот или чек, а в подписи к нему "
@@ -87,7 +104,10 @@ def _who(payment: dict) -> str:
 
 async def _what(config: Config, payment: dict) -> str:
     amount = rub(payment["amount"])
-    if payment["amount"] != config.RENEWAL_PRICE:
+    months = payment.get("months") or 1
+    if months > 1:
+        amount = f"{amount} за {months_label(months)}"
+    elif payment["amount"] != config.RENEWAL_PRICE:
         return f"{amount} — первый месяц"
     sub = await queries.get_active_subscription(config.db_path, payment["user_id"])
     if sub:
@@ -219,9 +239,10 @@ async def review_payment(callback: CallbackQuery, bot: Bot, config: Config) -> N
     user_id = payment["user_id"]
 
     if status == "approved":
-        sub = await create_subscription(config.db_path, user_id, "1m", config)
+        months = payment.get("months") or 1
+        sub = await create_subscription(config.db_path, user_id, "1m", config, months=months)
         record_id = await queries.create_payment(
-            config.db_path, user_id, payment["amount"], "1m"
+            config.db_path, user_id, payment["amount"], "1m", months
         )
         await queries.update_payment(
             config.db_path, record_id, "success", f"manual:{payment_id}"

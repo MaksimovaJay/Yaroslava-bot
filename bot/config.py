@@ -36,6 +36,11 @@ class Config:
     REMINDER_DAYS_BEFORE: int = field(default=3, init=False)
     MANUAL_REVIEW_RESEND_HOURS: int = field(default=24, init=False)
 
+    # Renewal plans: months -> days of access. Longer ones are 500 ₽ × months,
+    # sold only to current subscribers, by card or MBank (no GetCourse product yet)
+    PLAN_DAYS = {1: 30, 3: 90, 6: 180, 12: 365}
+    LONG_PLANS = (3, 6, 12)
+
     @property
     def reviewer_ids(self) -> frozenset:
         return self.payment_reviewer_ids or self.admin_ids

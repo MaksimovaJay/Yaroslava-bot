@@ -136,7 +136,7 @@ async def admin_subscribers(callback: CallbackQuery, config: Config) -> None:
     for sub in subs:
         name = sub["first_name"]
         uname = f" @{sub['username']}" if sub.get("username") else ""
-        plan = "1 мес" if sub["plan"] == "1m" else "2 мес"
+        plan = f"{sub.get('months') or 1} мес" if sub["plan"] == "1m" else "2 мес"
         exp = sub["expires_at"][:10]
         lines.append(f"• {name}{uname} — {plan}, до {exp}")
     text = "\n".join(lines)

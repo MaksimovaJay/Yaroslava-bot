@@ -45,9 +45,10 @@ async def handle_webhook(request: web.Request) -> web.Response:
 
     user_id = record["user_id"]
     plan = record["plan"]
+    months = record.get("months") or 1
 
     await queries.update_payment(config.db_path, record["id"], "success", yookassa_payment_id)
-    sub = await create_subscription(config.db_path, user_id, plan, config)
+    sub = await create_subscription(config.db_path, user_id, plan, config, months=months)
 
     # An unsaved method can't be charged again, so don't pretend we can renew
     payment_method = body.get("object", {}).get("payment_method", {})
@@ -60,7 +61,8 @@ async def handle_webhook(request: web.Request) -> web.Response:
         logger.warning("Could not approve join request for %s: %s", user_id, e)
 
     expires_str = sub["expires_at"].strftime("%d.%m.%Y")
-    plan_label = "1 месяц" if plan == "1m" else "2 месяца"
+    from services.pricing import months_label
+    plan_label = months_label(months) if plan == "1m" else "2 месяца"
     try:
         await bot.send_message(
             user_id,

@@ -21,7 +21,16 @@ async def send_expiry_reminders(bot: Bot, config: Config) -> None:
     )
     for sub in expiring:
         expires_date = datetime.fromisoformat(sub["expires_at"]).strftime("%d.%m.%Y")
-        if sub.get("payment_token"):
+        if (sub.get("months") or 1) > 1:
+            # 3/6/12-month plans: this is the only message they ever get
+            text = (
+                f"⏰ Ваша подписка истекает {expires_date}.\n"
+                f"Продлите её заранее, чтобы не потерять доступ: "
+                f"месяц — {rub(config.RENEWAL_PRICE)}, можно сразу на 3, 6 или 12 месяцев. "
+                f"Новый срок добавится к текущему."
+            )
+            markup = payment_keyboard(config, config.channel_id, long_plans=True)
+        elif sub.get("payment_token"):
             text = (
                 f"⏰ Ваша подписка истекает {expires_date}. "
                 f"Мы попробуем продлить её автоматически, а если не получится — "
@@ -38,7 +47,7 @@ async def send_expiry_reminders(bot: Bot, config: Config) -> None:
             news = new_methods_line(config)
             if news:
                 text += f"\n\n{news}"
-            markup = payment_keyboard(config, config.channel_id)
+            markup = payment_keyboard(config, config.channel_id, long_plans=True)
         try:
             await bot.send_message(sub["user_id"], text, reply_markup=markup)
         except Exception as e:
@@ -53,6 +62,12 @@ async def process_expired_subscriptions(
         # User already bought a new subscription — just close the old one
         if await queries.get_active_subscription(config.db_path, sub["user_id"]):
             await queries.expire_subscription(config.db_path, sub["id"])
+            continue
+        if (sub.get("months") or 1) > 1:
+            # Long plans aren't auto-charged and get no messages after the
+            # 3-day reminder; the grace days still apply, silently
+            grace_ends_at = datetime.utcnow() + timedelta(days=config.GRACE_PERIOD_DAYS)
+            await queries.start_grace_period(config.db_path, sub["id"], grace_ends_at)
             continue
         amount = config.RENEWAL_PRICE
         result = await payment.charge_saved(
@@ -82,7 +97,7 @@ async def process_expired_subscriptions(
                     f"⚠️ Срок подписки закончился, автоматически продлить её не удалось.\n"
                     f"Доступ сохранится ещё {config.GRACE_PERIOD_DAYS} дня — "
                     f"продлите за {rub(config.RENEWAL_PRICE)}, выберите способ оплаты:",
-                    reply_markup=payment_keyboard(config, config.channel_id),
+                    reply_markup=payment_keyboard(config, config.channel_id, long_plans=True),
                 )
             except Exception as e:
                 logger.warning("Could not notify %s: %s", sub["user_id"], e)
@@ -102,6 +117,8 @@ async def process_grace_period_ended(bot: Bot, config: Config) -> None:
         except Exception as e:
             logger.warning("Could not kick %s: %s", sub["user_id"], e)
         await queries.expire_subscription(config.db_path, sub["id"])
+        if (sub.get("months") or 1) > 1:
+            continue  # long plans: no message after the 3-day reminder
         try:
             await bot.send_message(
                 sub["user_id"],

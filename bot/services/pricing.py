@@ -12,6 +12,24 @@ async def price_for(db_path: str, user_id: int, config: Config) -> int:
     return config.FIRST_MONTH_PRICE
 
 
+def plan_price(config: Config, months: int) -> int:
+    """Renewal price; no discount for longer plans."""
+    return config.RENEWAL_PRICE * months
+
+
+def months_label(months: int) -> str:
+    if months == 1:
+        return "1 месяц"
+    if 2 <= months <= 4:
+        return f"{months} месяца"
+    return f"{months} месяцев"
+
+
+async def can_buy_long_plan(config: Config, user_id: int) -> bool:
+    """Only after the first month: someone with an active (or grace) subscription."""
+    return await queries.has_current_subscription(config.db_path, user_id)
+
+
 def rub(amount: int) -> str:
     """1000 -> '1 000 ₽'"""
     return f"{amount:,}".replace(",", " ") + " ₽"

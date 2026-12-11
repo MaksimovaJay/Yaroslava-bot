@@ -4,7 +4,7 @@ from .base import PaymentProvider, PaymentResult
 
 class StubPaymentProvider(PaymentProvider):
     async def create_payment(
-        self, user_id: int, amount: int, plan: str
+        self, user_id: int, amount: int, plan: str, months: int = 1
     ) -> PaymentResult:
         return PaymentResult(
             success=True,

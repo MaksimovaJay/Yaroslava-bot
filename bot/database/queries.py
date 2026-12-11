@@ -67,13 +67,13 @@ async def get_active_subscription(db_path: str, user_id: int) -> Optional[dict]:
 
 
 async def create_subscription(
-    db_path: str, user_id: int, plan: str, expires_at: datetime
+    db_path: str, user_id: int, plan: str, expires_at: datetime, months: int = 1
 ) -> int:
     async with aiosqlite.connect(db_path) as db:
         await db.execute("PRAGMA foreign_keys = ON")
         cursor = await db.execute(
-            "INSERT INTO subscriptions (user_id, plan, expires_at) VALUES (?, ?, ?)",
-            (user_id, plan, expires_at.isoformat()),
+            "INSERT INTO subscriptions (user_id, plan, expires_at, months) VALUES (?, ?, ?, ?)",
+            (user_id, plan, expires_at.isoformat(), months),
         )
         await db.commit()
         return cursor.lastrowid
@@ -128,13 +128,13 @@ async def start_grace_period(
 
 
 async def create_payment(
-    db_path: str, user_id: int, amount: int, plan: str
+    db_path: str, user_id: int, amount: int, plan: str, months: int = 1
 ) -> int:
     async with aiosqlite.connect(db_path) as db:
         await db.execute("PRAGMA foreign_keys = ON")
         cursor = await db.execute(
-            "INSERT INTO payments (user_id, amount, plan) VALUES (?, ?, ?)",
-            (user_id, amount, plan),
+            "INSERT INTO payments (user_id, amount, plan, months) VALUES (?, ?, ?, ?)",
+            (user_id, amount, plan, months),
         )
         await db.commit()
         return cursor.lastrowid
@@ -301,7 +301,7 @@ async def has_current_subscription(db_path: str, user_id: int) -> bool:
 
 
 async def create_manual_payment(
-    db_path: str, user_id: int, method: str, amount: int
+    db_path: str, user_id: int, method: str, amount: int, months: int = 1
 ) -> int:
     async with aiosqlite.connect(db_path) as db:
         await db.execute("PRAGMA foreign_keys = ON")
@@ -312,8 +312,8 @@ async def create_manual_payment(
             (user_id,),
         )
         cursor = await db.execute(
-            "INSERT INTO manual_payments (user_id, method, amount) VALUES (?, ?, ?)",
-            (user_id, method, amount),
+            "INSERT INTO manual_payments (user_id, method, amount, months) VALUES (?, ?, ?, ?)",
+            (user_id, method, amount, months),
         )
         await db.commit()
         return cursor.lastrowid

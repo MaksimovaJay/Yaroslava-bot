@@ -129,7 +129,7 @@ async def test_failed_charge_offers_plan_buttons(db, config):
     await process_expired_subscriptions(bot, config, payment)
     markup = bot.send_message.call_args.kwargs["reply_markup"]
     callbacks = [b.callback_data for row in markup.inline_keyboard for b in row]
-    assert callbacks == ["plan:1m:-100", "support"]
+    assert callbacks == ["plan:1m:-100", "periods", "support"]
 
 
 @pytest.mark.asyncio

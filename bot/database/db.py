@@ -101,4 +101,7 @@ async def init_db(db_path: str) -> None:
             db, "promo_codes", "days", "INTEGER NOT NULL DEFAULT 60"
         )
         await _add_column_if_missing(db, "manual_payments", "payer_info", "TEXT")
+        # Plan length in months (1/3/6/12); the old plan column stays '1m'
+        for table in ("subscriptions", "payments", "manual_payments"):
+            await _add_column_if_missing(db, table, "months", "INTEGER NOT NULL DEFAULT 1")
         await db.commit()
